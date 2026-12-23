@@ -1183,16 +1183,17 @@ function mapSVG(small,tide){
 }
 const TIDE=id=>{const sc=SC[id];if(id==='c2_walk'||id==='c2_end')return 22;if(sc&&sc.ch>=3)return 30;return 8};
 function drawMini(id){
+  if(window.MAPX&&MAPX.ok){S.tide=TIDE(id);MAPX.mini(id);return}
   let m=$('#scene .mini');if(!m){m=document.createElement('div');m.className='mini';m.onclick=openMap;$('#scene').appendChild(m)}
   const prev=S.tide||8,next=TIDE(id);S.tide=next;
   m.innerHTML=mapSVG(true,prev);if(prev!==next)requestAnimationFrame(()=>requestAnimationFrame(()=>{const t=m.querySelector('.tide');if(t)t.setAttribute('stroke-width',next*2)}));
 }
-const TIPS={1:'흔들릴 때는 튼튼한 책상 아래에서 다리를 꼭 잡는다. 흔들림이 멈추면 문을 열어 출구를 확보한다.',
+const TIPS=window.TIPS={1:'흔들릴 때는 튼튼한 책상 아래에서 다리를 꼭 잡는다. 흔들림이 멈추면 문을 열어 출구를 확보한다.',
  2:'건물 밖에서는 유리·외벽·담장·가로등에서 떨어진 넓은 곳으로. 엘리베이터는 타지 않는다.',
  5:'침수 뒤 길: 물웅덩이(맨홀·감전)와 늘어진 전선은 멀리. 보호자 인계는 선생님을 통해서. 점검 전 건물엔 들어가지 않고, 가스 냄새가 나면 아무것도 켜지 말고 밖으로.',
  4:'물이 빠져도 끝난 게 아니다. 경보가 해제될 때까지 높은 곳에. 물에 빠진 사람은 직접 들어가지 말고 119에 정확한 위치를.',
  3:'지진해일 경보: 바다에서 멀리, 높이. 언덕(옥구산)이 멀면 튼튼한 건물 3층 이상으로 수직 대피. 해안 접근 금지.'};
-function openMap(){$('#mapbig').innerHTML=mapSVG(false,S.tide||8);$('#maptip').textContent='📌 지금 할 일 — '+(TIPS[curCh]||TIPS[1]);$('#mapov').hidden=false}
+function openMap(){if(window.MAPX&&MAPX.ok)return MAPX.open();$('#mapbig').innerHTML=mapSVG(false,S.tide||8);$('#maptip').textContent='📌 지금 할 일 — '+(TIPS[curCh]||TIPS[1]);$('#mapov').hidden=false}
 $('#mapx').onclick=()=>$('#mapov').hidden=true;$('#mapov').addEventListener('click',e=>{if(e.target.id==='mapov')$('#mapov').hidden=true});
 const mb=document.createElement('button');mb.className='snd';mb.id='mapb';mb.textContent='🗺';mb.setAttribute('aria-label','지도 보기');mb.onclick=openMap;$('#snd').before(mb);
 setInterval(()=>{const cd=!$('#cd').hidden;mb.style.marginLeft=cd?'0':'auto'},500);
@@ -1569,6 +1570,117 @@ c5_fin:{ch:5,t:'18:50:00',place:'학교 체육관 대피소',loc:'school',icon:'
  '체육관 불빛이 깜빡인다. 밖에서 비상 발전기 돌아가는 소리.','휴대폰 배터리 {bat}%.','창밖이 어두워진다. 바다는 여전히 보이지 않는다.','오늘 밤도, 땅은 또 흔들릴 것이다.'],
  end:()=>({when:'18:50, 대피소에서',loc:'학교 체육관 대피소 (가족과 함께)',teaser:'6장. 첫날 밤 — 충전기 한 대와 긴 줄, 화장실 앞 어둠, 새벽의 여진, 그리고 "내일 집에 갈 수 있을까".'})},
 });
+})();
+</script>
+
+
+<!-- ===================== 실제 지도 (오픈스트리트맵 + Leaflet) ===================== -->
+<style>
+#scene .mini.osm{background:#0e2133}
+#scene .mini.osm svg{width:auto;height:auto}
+#scene .mini.osm::after{z-index:500}
+#scene .mini.osm .leaflet-container{width:100%;height:100%;background:#0e2133;filter:brightness(.78) saturate(.75)}
+#scene .mini.osm .leaflet-control-attribution{display:none}
+#mapbig .leaflet-container svg{width:auto;height:auto;border-radius:0;display:inline}
+#mapbig .leaflet-container{width:100%;height:min(58dvh,460px);border-radius:10px;background:#1b2028}
+.pmark{width:16px;height:16px;border-radius:50%;background:#ff4d4f;border:2.5px solid #fff;box-shadow:0 0 0 0 rgba(255,77,79,.7);animation:pm 1.4s infinite}
+@keyframes pm{70%{box-shadow:0 0 0 14px rgba(255,77,79,0)}100%{box-shadow:0 0 0 0 rgba(255,77,79,0)}}
+.leaflet-tooltip.plabel{background:rgba(17,20,26,.88);color:#e9ecef;border:1px solid #2a303a;border-radius:6px;font:700 11.5px "Pretendard Variable",system-ui,sans-serif;padding:2px 6px;box-shadow:none}
+.leaflet-tooltip.plabel.fic{color:#ffd38a;border-color:#5a4a20}
+.leaflet-tooltip.plabel.me{background:#ff4d4f;color:#fff;border-color:#ff4d4f}
+.leaflet-tooltip.plabel:before{display:none}
+.mapdist{display:flex;flex-wrap:wrap;gap:6px;margin:10px 2px 0}
+.mapdist span{background:#161a21;border:1px solid #2a303a;border-radius:999px;padding:4px 10px;font-size:12.5px;color:#cfd5dc}
+.mapdist b{color:#ffd38a}
+</style>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(function(){
+if(!window.L){return}  // 인터넷이 안 되면 예전 개략도를 그대로 쓴다
+/* 실제 좌표: 오픈스트리트맵 기준. '가상'은 이야기 속 장소라 대략 위치만 잡았다 */
+const P={
+ school:[37.36011,126.71727], yard:[37.35990,126.71760], road:[37.35970,126.71650],
+ apt3:[37.36011,126.71727], apt:[37.36400,126.71300], sib:[37.36050,126.71280],
+ dwalk:[37.35850,126.71500], dpark:[37.35720,126.71560], okgu:[37.35600,126.71120],
+ park:[37.36220,126.70750], shore:[37.36150,126.70680], offgo:[37.36080,126.70720], off:[37.36030,126.70780], mall:[37.35770,126.70620]
+};
+const PLACES=[
+ {p:[37.36011,126.71727],t:'배곧해솔중'},
+ {p:[37.35565,126.71063],t:'옥구산 95m'},
+ {p:[37.35606,126.71224],t:'옥구공원'},
+ {p:[37.36877,126.71461],t:'배곧한울공원'},
+ {p:[37.35209,126.70051],t:'덕섬'},
+ {p:[37.36612,126.72506],t:'서울대 시흥캠퍼스'},
+ {p:P.apt,t:'우리 아파트(가상)',fic:1},
+ {p:P.sib,t:'지우네 초교(가상)',fic:1},
+ {p:P.off,t:'지식산업센터',fic:1},
+ {p:P.mall,t:'해안 상가(가상)',fic:1},
+];
+const COAST=[[37.39775,126.74126],[37.39618,126.7404],[37.39591,126.73931],[37.39536,126.73951],[37.39081,126.735],[37.38936,126.73396],[37.38867,126.73389],[37.38774,126.73437],[37.38722,126.73521],[37.38724,126.73557],[37.38837,126.73744],[37.38705,126.74086],[37.38572,126.74006],[37.38559,126.74034],[37.38523,126.74021],[37.38453,126.74175],[37.38452,126.74218],[37.38684,126.74389],[37.38879,126.74494],[37.38791,126.7455],[37.38719,126.74514],[37.38664,126.74453],[37.38673,126.7443],[37.38651,126.74408],[37.38627,126.74427],[37.38358,126.74264],[37.38288,126.74125],[37.38315,126.74103],[37.3831,126.74069],[37.38506,126.7358],[37.38549,126.73513],[37.38667,126.73162],[37.3858,126.72988],[37.38483,126.72904],[37.38436,126.72824],[37.38283,126.72707],[37.37929,126.72375],[37.37795,126.72216],[37.37714,126.72173],[37.37445,126.71922],[37.37395,126.71853],[37.37231,126.7171],[37.37183,126.71694],[37.36953,126.71474],[37.36939,126.71426],[37.36362,126.70886],[37.3637,126.70848],[37.36338,126.70815],[37.36286,126.7083],[37.35495,126.70082],[37.35428,126.70051],[37.35369,126.70057],[37.35134,126.70322],[37.35086,126.7025],[37.35252,126.70015],[37.35235,126.6999],[37.3519,126.70005],[37.35137,126.70126],[37.35042,126.70147],[37.34822,126.69343]];
+const BANDLINE=[[37.39775,126.74126],[37.38867,126.73389],[37.38722,126.73521],[37.38837,126.73744],[37.38705,126.74086],[37.38523,126.74021],[37.38452,126.74218],[37.38879,126.74494],[37.38791,126.7455],[37.38358,126.74264],[37.38288,126.74125],[37.38667,126.73162],[37.3858,126.72988],[37.3547,126.70064]];
+const OKGU_PEAK=[37.35565,126.71063];
+const ATTR='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> 기여자';
+const TILE='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+/* 거리(m) */
+const dist=(a,b)=>{const R=6371000,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r;const h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+function nearestCoast(p){let best=null,bd=1e12;for(let i=0;i<COAST.length-1;i++){const a=COAST[i],b=COAST[i+1];
+  const kx=Math.cos(p[0]*Math.PI/180);const ax=a[1]*kx,ay=a[0],bx=b[1]*kx,by=b[0],px=p[1]*kx,py=p[0];
+  const dx=bx-ax,dy=by-ay;let t=((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy||1);t=Math.max(0,Math.min(1,t));const q=[ay+t*dy,(ax+t*dx)/kx];const d=dist(p,q);if(d<bd){bd=d;best=q}}return {q:best,d:bd}}
+/* 해안에서 육지 쪽으로 m미터 띠 (학교 쪽을 육지로 본다) */
+function band(m){const C=BANDLINE,out=[],inn=[],S0=P.school;for(let i=0;i<C.length;i++){const a=C[Math.max(0,i-1)],b=C[Math.min(C.length-1,i+1)],p=C[i];
+  const kx=Math.cos(p[0]*Math.PI/180);let nx=-(b[0]-a[0]),ny=(b[1]-a[1])*kx;const L=Math.hypot(nx,ny)||1;nx/=L;ny/=L;
+  const tx=(S0[1]-p[1])*kx,ty=S0[0]-p[0];if(nx*tx+ny*ty<0){nx=-nx;ny=-ny}
+  const dlat=ny*m/111320,dlon=nx*m/(111320*kx);out.push(p);inn.push([p[0]+dlat,p[1]+dlon])}
+  return out.concat(inn.reverse())}
+const fmt=m=>m>=1000?(m/1000).toFixed(1)+'km':Math.round(m/10)*10+'m';
+const here=()=>P[S.loc]||P.school;
+function hazard(map,layers){
+  layers.clearLayers();
+  if(S.flood){L.polygon(band(250+S.flood*300),{stroke:false,fillColor:'#8a6a3a',fillOpacity:.5,interactive:false}).addTo(layers)
+    .bindTooltip('게임 속 가상 침수 범위',{className:'plabel',direction:'center'})}
+  else if(S.cd){L.polygon(band(500),{color:'#ff3b3b',weight:1,fillColor:'#ff3b3b',fillOpacity:.18,dashArray:'4 4',interactive:false}).addTo(layers)}
+  if(S.cd||S.flood)L.polyline(COAST,{color:S.flood?'#c9a46a':'#ff3b3b',weight:2,opacity:.8,interactive:false}).addTo(layers);
+}
+function meIcon(){return L.divIcon({className:'',html:'<div class="pmark"></div>',iconSize:[16,16],iconAnchor:[8,8]})}
+
+/* 장면 카드의 작은 지도 */
+let mini=null;
+function miniMap(){
+  let box=$('#scene .mini.osm');
+  if(!box){const old=$('#scene .mini');if(old)old.remove();box=document.createElement('div');box.className='mini osm';box.innerHTML='<div></div>';box.onclick=openReal;$('#scene').appendChild(box);
+    const m=L.map(box.firstChild,{zoomControl:false,attributionControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,touchZoom:false,tap:false}).setView(here(),15);
+    L.tileLayer(TILE,{maxZoom:19}).addTo(m);mini={m,me:L.marker(here(),{icon:meIcon(),interactive:false}).addTo(m),hz:L.layerGroup().addTo(m)}}
+  mini.m.invalidateSize();mini.m.setView(here(),15,{animate:true});mini.me.setLatLng(here());hazard(mini.m,mini.hz);
+}
+/* 크게 보기 */
+let big=null;
+function openReal(){
+  const tip='📌 지금 할 일 — '+(TIPS[curCh]||TIPS[1]);
+  $('.maph b').textContent='🗺 배곧 지도 (오픈스트리트맵)';
+  $('#mapov').hidden=false;
+  if(!big){$('#mapbig').innerHTML='<div id="lmap"></div><div class="mapdist" id="mdist"></div>';
+    const m=L.map('lmap',{attributionControl:true}).setView(P.school,15);L.tileLayer(TILE,{maxZoom:19,attribution:ATTR}).addTo(m);
+    m.attributionControl.setPrefix(false);
+    PLACES.forEach(o=>L.circleMarker(o.p,{radius:4,color:o.fic?'#ffb020':'#4dabf7',weight:2,fillOpacity:.9}).addTo(m).bindTooltip(o.t,{permanent:true,direction:'right',offset:[6,0],className:'plabel'+(o.fic?' fic':'')}));
+    big={m,hz:L.layerGroup().addTo(m),route:L.layerGroup().addTo(m),me:L.marker(P.school,{icon:meIcon(),zIndexOffset:1000}).addTo(m).bindTooltip('나',{permanent:true,direction:'top',offset:[0,-8],className:'plabel me'})};
+    // 예전 범례를 실제 지도용으로
+    const lg=$('.legend');if(lg)lg.innerHTML='<span><i style="background:#ff4d4f;border-radius:50%"></i>내 위치</span><span><i style="background:#4dabf7;border-radius:50%"></i>실제 장소</span><span><i style="background:#ffb020;border-radius:50%"></i>이야기 속 가상 장소</span><span><i style="background:rgba(255,59,59,.45)"></i>해일 위험 구역(경보 후, 해안에서 약 500m)</span><span><i style="background:#8a6a3a"></i>게임 속 가상 침수 범위</span>';
+    const note=$('.mapnote');if(note)note.textContent='지도: 오픈스트리트맵. 해일 위험 구역과 침수 범위는 게임을 위한 가상 설정이며 실제 침수 예상도가 아닙니다. 거리는 직선거리입니다.';}
+  setTimeout(()=>{
+    const p=here();big.m.invalidateSize();big.me.setLatLng(p);hazard(big.m,big.hz);big.route.clearLayers();
+    const nc=nearestCoast(p);
+    L.polyline([p,nc.q],{color:'#4dabf7',weight:2,dashArray:'5 5',interactive:false}).addTo(big.route);
+    if(curCh>=3){L.polyline([P.school,P.dwalk,P.dpark,P.okgu],{color:'#3ecf8e',weight:4,opacity:.8,dashArray:'8 6'}).addTo(big.route).bindTooltip('옥구산 대피 경로',{className:'plabel'})}
+    const dk=dist(p,OKGU_PEAK),ds=dist(p,P.school);
+    $('#mdist').innerHTML=`<span>🌊 해안까지 <b>${fmt(nc.d)}</b></span><span>⛰️ 옥구산 정상까지 <b>${fmt(dk)}</b></span>`+(ds>60?`<span>🏫 학교까지 <b>${fmt(ds)}</b></span>`:'');
+    big.m.fitBounds(L.latLngBounds([p,nc.q,OKGU_PEAK,P.school]).pad(0.25),{maxZoom:16});
+  },60);
+  $('#maptip').textContent=tip;
+}
+window.MAPX={ok:true,mini:miniMap,open:openReal};
+$('#mapb').onclick=openReal;
 })();
 </script>
 
