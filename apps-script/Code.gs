@@ -22,6 +22,7 @@ function setup() {
 const SHEET_NAME = '기록';
 const MIN_CLASS = 3;      // 반 순위에 들어가려면 공식 기록이 최소 몇 명 있어야 하는지
 const TOP_N = 10;         // 챌린지별로 보여 줄 인원
+const CACHE_SEC = 30;     // 순위표를 몇 초마다 새로 계산할지
 const MIN_SEC = 60;       // 이보다 짧게 끝난 기록은 '확인필요'로 표시 (자동 클릭 등 의심)
 const SALT = 'baegot-v2';
 
@@ -58,10 +59,14 @@ function sheet_() {
   return sh;
 }
 function rows_() {
+  // 긴 '선택 기록' 칸은 빼고 읽어 빠르게 처리합니다
   const sh = sheet_();
   const n = sh.getLastRow();
   if (n < 2) return [];
-  return sh.getRange(2, 1, n - 1, HEADERS.length).getValues();
+  const L = C['선택 기록'];
+  const a = sh.getRange(2, 1, n - 1, L).getValues();
+  const b = sh.getRange(2, L + 2, n - 1, HEADERS.length - L - 1).getValues();
+  return a.map((r, i) => r.concat([''], b[i]));
 }
 function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -70,7 +75,7 @@ function json_(o) {
 /* ---------- 기록 받기 ---------- */
 function doPost(e) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  if (!lock.tryLock(25000)) return json_({ ok: false, busy: true, error: '접속이 많아요. 잠시 뒤 다시 보내 주세요.' });
   try {
     const d = JSON.parse(e.postData.contents);
     const res = record_(d, rows_(), row => sheet_().appendRow(row));
@@ -127,7 +132,13 @@ function record_(d, rows, append) {
 
 /* ---------- 순위표 ---------- */
 function doGet() {
-  return json_(board_(rows_()));
+  // 순위표는 30초 동안 저장해 두고 그대로 돌려줍니다 (동시에 많이 열어도 시트를 매번 계산하지 않도록)
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('board');
+  if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+  const txt = JSON.stringify(board_(rows_()));
+  try { if (txt.length < 95000) cache.put('board', txt, CACHE_SEC); } catch (e) {}
+  return ContentService.createTextOutput(txt).setMimeType(ContentService.MimeType.JSON);
 }
 
 function board_(rows) {

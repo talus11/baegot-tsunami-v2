@@ -1772,10 +1772,19 @@ window.showResult=showResult=function(h){
   send(d);
 };
 function setSt(cls,html){const s=$('#sendst');if(!s)return;s.className='sendst '+cls;s.innerHTML=html}
+async function post(d){
+  let last;
+  for(let i=0;i<4;i++){ // 실패하면 2초, 4초, 8초 뒤 자동으로 다시 보냄
+    if(i>0){setSt('',`접속이 많아 다시 보내는 중… (${i}/3)`);await new Promise(r=>setTimeout(r,(2**i)*1000+Math.random()*1500))}
+    try{const res=await fetch(CFG.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(d)}).then(r=>r.json());
+      if(res.ok)return res;last=new Error(res.error||'저장 실패');if(!res.busy)break}
+    catch(e){last=e}
+  }
+  throw last;
+}
 async function send(d,isRetry){
   try{
-    const res=await fetch(CFG.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(d)}).then(r=>r.json());
-    if(!res.ok)throw new Error(res.error||'저장 실패');
+    const res=await post(d);
     if(res.dup)setSt('ok','이미 저장된 기록이에요.');
     else if(res.official)setSt('ok',`🏅 <b>공식 기록</b>으로 저장됐어요. ${d.grade}학년 ${d.cls}반 ${d.num}번 ${d.name}`+(res.rank?` · 지금 최고 점수 ${res.rank}위`:''));
     else setSt('prac','연습 판으로 저장됐어요. 공식 기록은 첫 판만 인정돼요.');
