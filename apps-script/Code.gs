@@ -12,6 +12,13 @@
  *  - 아래 설정값(MIN_CLASS 등)을 바꾼 뒤에는 '배포 > 배포 관리 > 수정 > 새 버전'으로 다시 배포하세요.
  */
 
+/* ★ 처음 한 번: 위쪽 함수 선택 칸에서 'setup'을 고르고 ▶ 실행을 누르세요. '기록' 시트가 만들어집니다.
+   (다른 함수는 게임이 쓰는 것이라 직접 실행하지 않습니다) */
+function setup() {
+  sheet_();
+  SpreadsheetApp.getActiveSpreadsheet().toast('기록 시트가 준비됐어요. 이제 배포 > 새 배포 > 웹 앱으로 배포하세요.', '설치 완료', 8);
+}
+
 const SHEET_NAME = '기록';
 const MIN_CLASS = 3;      // 반 순위에 들어가려면 공식 기록이 최소 몇 명 있어야 하는지
 const TOP_N = 10;         // 챌린지별로 보여 줄 인원
@@ -147,7 +154,3 @@ function board_(rows) {
   return { ok: true, updated: new Date().toISOString(), total: recs.length, minClass: MIN_CLASS, top, speed, perfect, classes };
 }
 
-/* ---------- 시험용: 앱스크립트 편집기에서 한 번 실행하면 시트와 제목 줄이 만들어집니다 ---------- */
-function setup() {
-  sheet_();
-}
