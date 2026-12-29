@@ -8,7 +8,7 @@ window.SCORE_CFG = {
   showName: 'full',
 
   // 학년·반 선택지
-  grades: [1, 2, 3],
-  classes: 12,
-  numbers: 35
+  grades: [1],
+  classes: 15,
+  numbers: 33
 };
