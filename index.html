@@ -1730,7 +1730,7 @@ const err=document.createElement('p');err.className='rec-err';
 $('#go').before(note,err);
 if(!ON())box.style.display='none';
 
-const RUN={t0:0,log:[],end:null,id:''};
+const RUN=window.RUN={t0:0,log:[],end:null,id:''};
 const goBtn=$('#go');const goOrig=goBtn.onclick;
 goBtn.onclick=function(ev){
   if(ON()){const g=$('#sg').value,c=$('#sc').value,n=$('#sn').value,name=nm.value.trim();
@@ -1768,6 +1768,7 @@ window.showResult=showResult=function(h){
   const res=$('#result');const h2=res.querySelector('h2');res.insertBefore(el,h2?h2.nextSibling:res.firstChild);
   if(!ON()||!RUN.who)return;
   const d=Object.assign({v:'v2',playId:RUN.id,score:sc.total,sec,ok:r.ok,no:r.no,label:r.label,over:r.over,speedOk,perfect,loc:RUN.end.loc,hp:r.hp,calm:r.calm,bat:r.bat,trust:r.trust,log:RUN.log.join(' ')},RUN.who);
+  try{if(window.ACH)d.ach=ACH.compute().filter(a=>a.got).map(a=>a.id).join(',')}catch(e){}
   d.sig=sig(d);
   send(d);
 };
@@ -1797,6 +1798,70 @@ async function send(d,isRetry){
 }
 /* 못 보낸 기록이 남아 있으면 다음에 열 때 보낸다 */
 if(ON()){try{const q=JSON.parse(localStorage.getItem('pendingScores')||'[]');q.forEach(d=>fetch(CFG.api,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(d)}).then(r=>r.json()).then(res=>{if(res.ok){const k=JSON.parse(localStorage.getItem('pendingScores')||'[]').filter(x=>x.playId!==d.playId);localStorage.setItem('pendingScores',JSON.stringify(k))}}).catch(()=>{}))}catch(e){}}
+})();
+</script>
+
+
+<!-- ===================== 업적 ===================== -->
+<style>
+.achbox{background:#141821;border:1px solid #2f3646;border-radius:14px;padding:12px 14px;margin:0 0 12px}
+.achbox h3{margin:0 0 10px;font-size:15px;display:flex;justify-content:space-between;align-items:baseline}
+.achbox h3 small{font-size:12px;color:var(--sub);font-weight:600}
+.ach{display:grid;grid-template-columns:44px 1fr;gap:10px;align-items:center;padding:9px 8px;border-radius:12px;margin:0 0 6px;border:1px solid transparent;position:relative}
+.ach .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:24px;background:#1d222b}
+.ach>div:nth-child(2){text-align:left;min-width:0}
+.ach b{display:block;font-size:14.5px}
+.ach span{font-size:12.5px;color:var(--sub);line-height:1.45}
+.ach.got{background:linear-gradient(90deg,rgba(255,207,74,.13),rgba(255,207,74,.02));border-color:#5a4a20}
+.ach.got .ic{background:radial-gradient(circle at 35% 30%,#ffe9a3,#e0a325);box-shadow:0 0 14px rgba(255,207,74,.35)}
+.ach.got b{color:#ffe08a}
+.ach.lock{opacity:.55}.ach.lock .ic{filter:grayscale(1)}
+.ach.lock b::after{content:' 🔒';font-size:12px}
+.ach .new{position:absolute;right:10px;top:10px;font-size:10.5px;font-weight:900;color:#1a1300;background:#ffcf4a;border-radius:999px;padding:2px 8px;letter-spacing:.05em}
+.ach.pop{animation:achpop .7s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes achpop{0%{transform:scale(.6);opacity:0}100%{transform:none;opacity:1}}
+.ach.pop .ic{animation:achshine 1.6s ease .4s}
+@keyframes achshine{0%,100%{box-shadow:0 0 14px rgba(255,207,74,.35)}40%{box-shadow:0 0 34px rgba(255,207,74,.9)}}
+.achtoast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,140%);z-index:70;background:#1a1606;border:1px solid #ffcf4a;color:#ffe08a;border-radius:14px;padding:10px 16px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.6);transition:transform .35s cubic-bezier(.2,1.4,.4,1);white-space:nowrap}
+.achtoast.on{transform:translate(-50%,0)}
+</style>
+<script>
+(function(){
+const LIST=[
+ {id:'battery',ic:'🔋',name:'배터리 부자',desc:'단톡방보다 생존이 먼저',hint:'배터리를 50% 이상 남기고 생존하기',
+  test:(s,r)=>s.bat>=50},
+ {id:'ironbody',ic:'💪',name:'흠집 하나 없는 1학년',desc:'넘어지지도, 부딪히지도 않았다',hint:'체력 100으로 생존하기',
+  test:(s,r)=>s.hp>=100},
+ {id:'guardian',ic:'🤝',name:'우리 반 수호천사',desc:'하윤, 서유, 도준 — 한 명도 두고 가지 않았다',hint:'하윤, 서유, 도준을 모두 지키고 생존하기',
+  test:(s,r)=>{const L=(r.log||[]);const bad=x=>L.includes(x);
+    const hayun=!s.f.hayunHurt;                                   // 얼어붙은 하윤을 외면하지 않음
+    const seoyu=!s.f.seo&&!bad('c2_stairs:2')&&!bad('c2_stairs:3'); // 서유를 엘리베이터에 태우거나 계단에 두고 가지 않음
+    const dojun=!!s.f.dsafe;                                      // 도준이 해안으로 가는 걸 직접 막음
+    return hayun&&seoyu&&dojun}},
+];
+const survived=r=>r&&r.end&&!r.end.over&&r.end.label!=='아직 위험하다';
+function compute(){const r=window.RUN||{};const ok=survived(r);return LIST.map(a=>Object.assign({},a,{got:ok&&!!a.test(S,r)}))}
+function store(){const w=(window.RUN&&RUN.who)?`${RUN.who.grade}-${RUN.who.cls}-${RUN.who.num}`:'guest';return 'ach:'+w}
+function loadGot(){try{return JSON.parse(localStorage.getItem(store())||'[]')}catch(e){return []}}
+function saveGot(ids){try{localStorage.setItem(store(),JSON.stringify(ids))}catch(e){}}
+function toast(t){const el=document.createElement('div');el.className='achtoast';el.textContent=t;document.body.appendChild(el);
+  requestAnimationFrame(()=>el.classList.add('on'));setTimeout(()=>{el.classList.remove('on');setTimeout(()=>el.remove(),400)},2600)}
+function chime(){try{const a=ac();if(!a||!sound)return;[784,988,1319].forEach((f,i)=>{const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+i*.11;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.08,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.5);o.connect(g).connect(a.destination);o.start(t);o.stop(t+.55)})}catch(e){}}
+window.ACH={LIST,compute};
+
+const _show=showResult;
+window.showResult=showResult=function(h){
+  _show(h);
+  if(!window.RUN||!RUN.end)return;
+  const res=compute(),before=loadGot(),now=res.filter(a=>a.got).map(a=>a.id);
+  const fresh=now.filter(id=>!before.includes(id));
+  const all=[...new Set(before.concat(now))];saveGot(all);
+  const box=document.createElement('section');box.className='achbox';
+  box.innerHTML=`<h3>🏆 업적 <small>이번 판 ${now.length}/${LIST.length} · 모은 업적 ${all.length}/${LIST.length}</small></h3>`+
+    res.map(a=>{const had=all.includes(a.id);return `<div class="ach ${a.got?'got':had?'got':'lock'} ${fresh.includes(a.id)?'pop':''}"><div class="ic">${a.ic}</div><div><b>${a.name}</b><span>${a.got||had?a.desc:a.hint}${!a.got&&had?' · 예전에 달성':''}</span></div>${fresh.includes(a.id)?'<i class="new">NEW</i>':''}</div>`}).join('');
+  const sb=$('#result .scorebox');if(sb)sb.after(box);else{const r=$('#result'),h2=r.querySelector('h2');r.insertBefore(box,h2?h2.nextSibling:r.firstChild)}
+  if(fresh.length){setTimeout(()=>{chime();toast('🏆 업적 달성! '+LIST.filter(a=>fresh.includes(a.id)).map(a=>a.name).join(', '))},700)}
+};
 })();
 </script>
 
