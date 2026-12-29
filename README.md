@@ -40,6 +40,7 @@
 index.html                      게임
 config.js                       점수 기록 설정 (앱스크립트 주소, 이름 표시 방식)
 leaderboard.html                순위표 페이지
+qr.html, qr/                    수업용 접속 QR 화면과 QR 이미지
 apps-script/Code.gs             구글 시트에 붙여 넣을 앱스크립트
 docs/
   점수기록_설치방법.md           점수 기록·순위표 설치 방법 (선생님용)
@@ -71,6 +72,7 @@ docs/
   - 선택지 순서가 판마다 바뀝니다.
   - 순위표 페이지(`leaderboard.html`): 반 순위(평균 점수), 최고 점수, 스피드런, 완벽한 대피 TOP 10
   - 설치 방법: [docs/점수기록_설치방법.md](docs/점수기록_설치방법.md) — 설정 전에는 기록 없이 게임만 할 수 있습니다.
+  - 수업용 QR 화면(`qr.html`): 게임 접속 QR과 순위표 QR을 한 화면에 — https://talus11.github.io/baegot-tsunami-v2/qr.html (인쇄·PPT용 이미지는 `qr/` 폴더)
 
 ## 만든 곳
 
