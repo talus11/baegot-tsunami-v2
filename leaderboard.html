@@ -36,6 +36,16 @@ li:nth-child(1){background:linear-gradient(90deg,rgba(255,207,74,.12),transparen
 .dim{opacity:.5}
 li.empty{display:block;background:none!important;color:var(--sub);font-size:13.5px;padding:14px 4px}
 .err{margin:10px clamp(16px,3vw,40px);padding:12px 14px;border-radius:10px;background:#2a1215;border:1px solid #5a1e24;color:#ffc9c9;font-size:14px;line-height:1.55}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:4px clamp(16px,3vw,40px) 6px}
+.tabs button{background:#141821;border:1px solid var(--line);color:var(--sub);border-radius:999px;padding:6px 12px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.tabs button.on{background:#2a2110;border-color:var(--gold);color:var(--gold)}
+.tabs .auto{margin-left:auto}
+.tabs .auto.on{background:#11281d;border-color:var(--green);color:var(--green)}
+.scope{padding:0 clamp(16px,3vw,40px);color:var(--sub);font-size:13px}
+.scope b{color:var(--gold);font-size:16px}
+.mvp{display:block;font-size:12px;color:#ffd38a;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+li.sel{outline:2px solid var(--gold);outline-offset:-2px;border-radius:8px}
+.cls li{cursor:pointer}
 footer{color:#5d6570;font-size:12px;text-align:center;padding:0 16px 20px}
 </style>
 </head>
@@ -45,6 +55,8 @@ footer{color:#5d6570;font-size:12px;text-align:center;padding:0 16px 20px}
   <div class="meta">공식 기록 <b id="total">-</b>건 · <span id="upd">불러오는 중…</span><br>첫 판 기록만 순위에 들어가요 · 30초마다 새로고침</div>
 </header>
 <div id="err" class="err" hidden></div>
+<nav class="tabs" id="tabs"></nav>
+<p class="scope" id="scope"></p>
 <main>
   <section class="cls"><h2>🏫 반 순위</h2><p class="rule" id="clsrule">반 평균 점수 순 (공식 기록 3명 이상인 반)</p><ol id="classes"></ol></section>
   <section><h2>🥇 최고 점수</h2><p class="rule">동점이면 빨리 끝낸 순, 그다음 먼저 기록한 순</p><ol id="top"></ol></section>
@@ -61,22 +73,50 @@ const nameOf=n=>{n=String(n||'');return CFG.showName==='mask'&&n.length>1?n[0]+'
 const t=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const who=r=>`<div class="who"><b>${esc(nameOf(r.name))}</b><span>${r.grade}-${r.cls}반 ${r.num}번</span></div>`;
 function list(el,arr,val){el.innerHTML=arr.length?arr.map((r,i)=>`<li><span class="rk">${i+1}</span>${who(r)}<span class="val">${val(r)}</span></li>`).join(''):'<li class="empty">아직 기록이 없어요</li>'}
+let B=null,SEL='all',AUTO=false,autoT=null;
+const byScore=(a,b)=>b.score-a.score||a.sec-b.sec||a.at-b.at, byTime=(a,b)=>a.sec-b.sec||b.score-a.score||a.at-b.at;
+const keyOf=c=>c.grade+'-'+c.cls;
+function classList(){ // 설정의 학년·반 + 기록이 있는 반
+  const set=new Map();(CFG.grades||[1]).forEach(g=>{for(let c=1;c<=(CFG.classes||0);c++)set.set(g+'-'+c,{grade:g,cls:c})});
+  (B&&B.classes||[]).forEach(c=>{if(!set.has(keyOf(c)))set.set(keyOf(c),{grade:c.grade,cls:c.cls})});
+  return [...set.values()].sort((a,b)=>a.grade-b.grade||a.cls-b.cls)}
+function tabs(){
+  const one=(CFG.grades||[]).length===1;
+  $('#tabs').innerHTML=`<button data-k="all" class="${SEL==='all'?'on':''}">전체</button>`+classList().map(c=>`<button data-k="${keyOf(c)}" class="${SEL===keyOf(c)?'on':''}">${one?'':c.grade+'-'}${c.cls}반</button>`).join('')+`<button class="auto ${AUTO?'on':''}" id="auto">${AUTO?'⏸ 자동 순환 중':'▶ 반 자동 순환'}</button>`;
+  $('#tabs').querySelectorAll('button[data-k]').forEach(b=>b.onclick=()=>{SEL=b.dataset.k;stopAuto();render()});
+  $('#auto').onclick=()=>{AUTO?stopAuto():startAuto();tabs()};
+}
+function startAuto(){AUTO=true;const ks=['all',...classList().map(keyOf)];autoT=setInterval(()=>{SEL=ks[(ks.indexOf(SEL)+1)%ks.length];render()},12000)}
+function stopAuto(){AUTO=false;clearInterval(autoT)}
+function render(){
+  tabs();if(!B)return;
+  const max=Math.max(1,...B.classes.map(c=>c.avg));
+  $('#classes').innerHTML=B.classes.length?B.classes.map((c,i)=>`<li data-k="${keyOf(c)}" class="${c.ranked?'':'dim'} ${SEL===keyOf(c)?'sel':''}"><span class="rk">${c.ranked?i+1:'–'}</span><div class="who"><b>${c.grade}학년 ${c.cls}반</b><span>참여 ${c.n}명${c.ranked?'':` · ${B.minClass}명부터 순위`}</span>${c.best?`<span class="mvp">👑 반 1등 ${esc(nameOf(c.best.name))} · ${c.best.score.toLocaleString()}점</span>`:''}<div class="bar"><i style="width:${Math.round(c.avg/max*100)}%"></i></div></div><span class="val">${c.avg.toLocaleString()}<small>평균</small></span></li>`).join(''):'<li class="empty">아직 기록이 없어요</li>';
+  $('#classes').querySelectorAll('li[data-k]').forEach(li=>li.onclick=()=>{SEL=li.dataset.k;stopAuto();render()});
+  let top=B.top,speed=B.speed,perfect=B.perfect,scope='전체 학생';
+  if(SEL!=='all'){
+    const [g,c]=SEL.split('-').map(Number);scope=`${g}학년 ${c}반`;
+    if(B.records){const R=B.records.filter(r=>r.grade===g&&r.cls===c);
+      top=R.slice().sort(byScore).slice(0,10);speed=R.filter(r=>r.speed).sort(byTime).slice(0,10);perfect=R.filter(r=>r.perfect).sort(byTime).slice(0,10);}
+    else{top=speed=perfect=[];scope+=' — 반별 순위를 보려면 앱스크립트를 새 버전으로 다시 배포해 주세요'}
+  }
+  $('#scope').innerHTML=`지금 보는 범위: <b>${scope}</b>`;
+  list($('#top'),top,r=>`${r.score.toLocaleString()}<small>${t(r.sec)}</small>`);
+  list($('#speed'),speed,r=>`${t(r.sec)}<small>${r.score.toLocaleString()}점</small>`);
+  list($('#perfect'),perfect,r=>`${t(r.sec)}<small>${r.score.toLocaleString()}점</small>`);
+}
 async function load(){
-  if(!CFG.api){$('#err').hidden=false;$('#err').textContent='config.js 에 앱스크립트 주소(api)가 아직 없어요. 설치 안내서(docs/점수기록_설치방법.md)를 따라 주소를 넣어 주세요.';return}
+  if(!CFG.api){$('#err').hidden=false;$('#err').textContent='config.js 에 앱스크립트 주소(api)가 아직 없어요. 설치 안내서(docs/점수기록_설치방법.md)를 따라 주소를 넣어 주세요.';tabs();return}
   try{
     const b=await fetch(CFG.api+(CFG.api.includes('?')?'&':'?')+'t='+Date.now()).then(r=>r.json());
     if(!b.ok)throw new Error(b.error||'불러오기 실패');
-    $('#err').hidden=true;
+    B=b;$('#err').hidden=true;
     $('#total').textContent=b.total;$('#upd').textContent=new Date(b.updated).toLocaleTimeString('ko-KR')+' 기준';
-    $('#clsrule').textContent=`반 평균 점수 순 (공식 기록 ${b.minClass}명 이상인 반)`;
-    const max=Math.max(1,...b.classes.map(c=>c.avg));
-    $('#classes').innerHTML=b.classes.length?b.classes.map((c,i)=>`<li class="${c.ranked?'':'dim'}"><span class="rk">${c.ranked?i+1:'–'}</span><div class="who"><b>${c.grade}학년 ${c.cls}반</b><span>참여 ${c.n}명${c.ranked?'':` · ${b.minClass}명부터 순위`}</span><div class="bar"><i style="width:${Math.round(c.avg/max*100)}%"></i></div></div><span class="val">${c.avg.toLocaleString()}<small>평균</small></span></li>`).join(''):'<li class="empty">아직 기록이 없어요</li>';
-    list($('#top'),b.top,r=>`${r.score.toLocaleString()}<small>${t(r.sec)}</small>`);
-    list($('#speed'),b.speed,r=>`${t(r.sec)}<small>${r.score.toLocaleString()}점</small>`);
-    list($('#perfect'),b.perfect,r=>`${t(r.sec)}<small>${r.score.toLocaleString()}점</small>`);
+    $('#clsrule').textContent=`반 평균 점수 순 (공식 기록 ${b.minClass}명 이상인 반) · 반을 누르면 그 반 순위`;
+    render();
   }catch(e){$('#err').hidden=false;$('#err').textContent='순위를 불러오지 못했어요: '+e.message}
 }
-load();setInterval(load,30000);
+tabs();load();setInterval(load,30000);
 </script>
 </body>
 </html>

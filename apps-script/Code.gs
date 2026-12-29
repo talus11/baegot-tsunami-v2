@@ -151,6 +151,13 @@ function board_(rows) {
     .map(x => ({ grade: x.grade, cls: x.cls, n: x.n, avg: Math.round(x.sum / x.n), ranked: x.n >= MIN_CLASS }))
     .sort((a, b) => (b.ranked - a.ranked) || b.avg - a.avg || b.n - a.n);
 
-  return { ok: true, updated: new Date().toISOString(), total: recs.length, minClass: MIN_CLASS, top, speed, perfect, classes };
+  // 반별 순위를 순위표에서 계산할 수 있도록 공식 기록 전체(이름, 점수, 시간, 챌린지 자격)를 함께 보냅니다
+  const records = recs.map(r => ({ grade: r.grade, cls: r.cls, num: r.num, name: r.name, score: r.score, sec: r.sec, speed: r.speed, perfect: r.perfect, at: r.at }));
+  classes.forEach(c => {
+    const best = records.filter(r => r.grade === c.grade && r.cls === c.cls).sort((a, b) => b.score - a.score || a.sec - b.sec || a.at - b.at)[0];
+    if (best) c.best = { name: best.name, num: best.num, score: best.score, sec: best.sec };
+  });
+
+  return { ok: true, v: 2, updated: new Date().toISOString(), total: recs.length, minClass: MIN_CLASS, top, speed, perfect, classes, records };
 }
 
